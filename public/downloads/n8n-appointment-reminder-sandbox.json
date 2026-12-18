@@ -1,0 +1,71 @@
+{
+  "name": "WaleedStudio - Appointment reminder eligibility sandbox",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "2d8480d1-1b07-4c64-94cf-69fc6b2ac001",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{\"id\":\"a1\",\"status\":\"confirmed\",\"starts\":\"2026-12-17T09:00:00Z\",\"allowed\":true,\"sent\":false},{\"id\":\"a2\",\"status\":\"cancelled\",\"starts\":\"2026-12-17T09:00:00Z\",\"allowed\":true,\"sent\":false},{\"id\":\"a3\",\"status\":\"confirmed\",\"starts\":\"2026-12-17T09:00:00Z\",\"allowed\":false,\"sent\":false},{\"id\":\"a4\",\"status\":\"confirmed\",\"starts\":\"2026-12-17T09:00:00Z\",\"allowed\":true,\"sent\":true},{\"id\":\"a5\",\"status\":\"confirmed\",\"starts\":\"2026-12-18T12:00:00Z\",\"allowed\":true,\"sent\":false},{\"id\":\"a6\",\"status\":\"confirmed\",\"starts\":\"invalid\",\"allowed\":true,\"sent\":false},{\"id\":\"a1\",\"status\":\"confirmed\",\"starts\":\"2026-12-17T09:00:00Z\",\"allowed\":true,\"sent\":false},{\"id\":\"a7\",\"status\":\"confirmed\",\"starts\":\"2026-12-16T08:00:00Z\",\"allowed\":true,\"sent\":false}].map(json=>({json}));"
+      },
+      "id": "2d8480d1-1b07-4c64-94cf-69fc6b2ac002",
+      "name": "Synthetic appointments",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Fixed clock for repeatable synthetic testing; no messages are sent.\nconst now=Date.parse(\"2026-12-16T12:00:00Z\"), windowMs=24*60*60*1000;\nconst seen=new Set();\nreturn $input.all().map((item,index)=>{\n const a=item.json;\n const id=typeof a.id===\"string\"?a.id.trim():\"\";\n const start=typeof a.starts===\"string\"&&/Z$/.test(a.starts)?Date.parse(a.starts):NaN;\n let decision;\n if(!id||!Number.isFinite(start)||![\"confirmed\",\"cancelled\",\"rescheduled\"].includes(a.status)||typeof a.allowed!==\"boolean\"||typeof a.sent!==\"boolean\")decision=\"review\";\n else if(seen.has(id))decision=\"duplicate\";\n else {\n  seen.add(id);\n  if(a.status!==\"confirmed\")decision=\"not-confirmed\";\n  else if(!a.allowed)decision=\"permission-missing\";\n  else if(a.sent)decision=\"already-sent\";\n  else if(start<=now||start>now+windowMs)decision=\"outside-window\";\n  else decision=\"eligible-for-review\";\n }\n return {json:{id,decision},pairedItem:{item:index}};\n});"
+      },
+      "id": "2d8480d1-1b07-4c64-94cf-69fc6b2ac003",
+      "name": "Check eligibility",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Synthetic appointments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Synthetic appointments": {
+      "main": [
+        [
+          {
+            "node": "Check eligibility",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

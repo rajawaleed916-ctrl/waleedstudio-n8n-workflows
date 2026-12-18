@@ -1,0 +1,128 @@
+{
+  "id": "WStudioReport001",
+  "name": "WaleedStudio - CRM and revenue reporting reconciliation",
+  "nodes": [
+    {
+      "parameters": {},
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "34a8d1b0-423c-4c64-94cf-300000000000"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [\n  {\n    \"id\": \"R-301\",\n    \"channel\": \"Web\",\n    \"crmLeads\": 120,\n    \"analyticsLeads\": 118,\n    \"closed\": 12,\n    \"revenueCents\": 840000,\n    \"priorRevenueCents\": 780000,\n    \"updated\": \"2026-12-17\"\n  },\n  {\n    \"id\": \"R-302\",\n    \"channel\": \"Referral\",\n    \"crmLeads\": 40,\n    \"analyticsLeads\": 39,\n    \"closed\": 8,\n    \"revenueCents\": 420000,\n    \"priorRevenueCents\": 440000,\n    \"updated\": \"2026-12-17\"\n  },\n  {\n    \"id\": \"R-303\",\n    \"channel\": \"Paid\",\n    \"crmLeads\": 80,\n    \"analyticsLeads\": 55,\n    \"closed\": 4,\n    \"revenueCents\": 200000,\n    \"priorRevenueCents\": 500000,\n    \"updated\": \"2026-12-17\"\n  },\n  {\n    \"id\": \"R-304\",\n    \"channel\": \"Partner\",\n    \"crmLeads\": 20,\n    \"analyticsLeads\": 19,\n    \"closed\": 3,\n    \"revenueCents\": 250000,\n    \"priorRevenueCents\": 220000,\n    \"updated\": \"2026-12-12\"\n  },\n  {\n    \"id\": \"R-305\",\n    \"channel\": \"Email\",\n    \"crmLeads\": 30,\n    \"analyticsLeads\": 29,\n    \"closed\": 35,\n    \"revenueCents\": 10000,\n    \"priorRevenueCents\": 11000,\n    \"updated\": \"2026-12-17\"\n  },\n  {\n    \"id\": \"R-301\",\n    \"channel\": \"Web\",\n    \"crmLeads\": 120,\n    \"analyticsLeads\": 118,\n    \"closed\": 12,\n    \"revenueCents\": 840000,\n    \"priorRevenueCents\": 780000,\n    \"updated\": \"2026-12-17\"\n  },\n  {\n    \"id\": \"R-306\",\n    \"channel\": \"Events\",\n    \"crmLeads\": 0,\n    \"analyticsLeads\": 0,\n    \"closed\": 0,\n    \"revenueCents\": 0,\n    \"priorRevenueCents\": 0,\n    \"updated\": \"2026-12-17\"\n  },\n  {\n    \"id\": \"R-307\",\n    \"channel\": \"Organic\",\n    \"crmLeads\": 55,\n    \"analyticsLeads\": 54,\n    \"closed\": 7,\n    \"revenueCents\": 330000,\n    \"priorRevenueCents\": 300000,\n    \"updated\": \"2026-12-17\"\n  }\n].map(json=>({json}));"
+      },
+      "name": "Synthetic scenario records",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "id": "34a8d1b0-423c-4c64-94cf-300000000001"
+    },
+    {
+      "parameters": {
+        "jsCode": "const seen=new Set();\nconst now=Date.parse(\"2026-12-18T00:00:00Z\");\nreturn $input.all().map(({json:x},i)=>{\n let status=\"manual_review\",reason=\"invalid-metrics\",queue=\"data-quality\",conversion=null,change=null;\n const valid=[x.crmLeads,x.analyticsLeads,x.closed,x.revenueCents,x.priorRevenueCents].every(v=>Number.isSafeInteger(v)&&v>=0&&v<=10000000000);\n const timestamp=typeof x.updated===\"string\"&&/^\\d{4}-\\d{2}-\\d{2}$/.test(x.updated)?Date.parse(x.updated+\"T00:00:00Z\"):NaN;\n if(!x.id||!valid||x.closed>x.crmLeads||!Number.isFinite(timestamp)||timestamp>now){}\n else if(seen.has(x.id)){status=\"duplicate\";reason=\"duplicate-report-id\";queue=\"none\";}\n else {seen.add(x.id);\n conversion=x.crmLeads?Math.round(x.closed/x.crmLeads*1000)/10:null;\n change=x.priorRevenueCents?Math.round((x.revenueCents-x.priorRevenueCents)/x.priorRevenueCents*1000)/10:null;\n if(now-timestamp>2*86400000){reason=\"stale-source\";}\n else if(Math.abs(x.crmLeads-x.analyticsLeads)>Math.max(3,0.1*x.crmLeads)){reason=\"source-discrepancy\";}\n else if(change!==null&&change<=-25){reason=\"revenue-drop\";queue=\"management-review\";}\n else {status=\"report_ready\";reason=\"passed-reconciliation\";queue=\"manager-review\";}\n }\n return {json:{id:x.id,status,reason,queue,conversionPct:conversion,revenueChangePct:change,reportSent:false},pairedItem:{item:i}};\n});"
+      },
+      "name": "Validate and decide",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ],
+      "id": "34a8d1b0-423c-4c64-94cf-300000000002"
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows=$input.all().map(x=>x.json);\nconst counts={};for(const r of rows)counts[r.status]=(counts[r.status]||0)+1;\nreturn [{json:{scenarioCount:rows.length,counts,records:rows,mode:\"synthetic-sandbox\",externalActions:0}}];"
+      },
+      "name": "Build audit summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ],
+      "id": "34a8d1b0-423c-4c64-94cf-300000000003"
+    },
+    {
+      "parameters": {
+        "content": "## WaleedStudio — CRM and revenue reporting reconciliation\nSynthetic records only. Review code before importing. No credentials, real customer data, model API, messages, writes or payments. Model and OCR outputs, where applicable, are fixed fixtures. Run manually and inspect the audit summary.",
+        "width": 430,
+        "height": 210,
+        "color": 5
+      },
+      "name": "Read before executing",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -260
+      ],
+      "id": "34a8d1b0-423c-4c64-94cf-300000000004"
+    },
+    {
+      "parameters": {
+        "content": "## Checks and boundaries\nEach scenario returns a status, reason and queue. A ready status is only a draft or approval request. Deduplication is batch-scoped; production requires persistence, integration-specific tests, authorization, error recovery and human sign-off.",
+        "width": 430,
+        "height": 210,
+        "color": 7
+      },
+      "name": "Review boundaries",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        470,
+        -260
+      ],
+      "id": "34a8d1b0-423c-4c64-94cf-300000000005"
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Synthetic scenario records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Synthetic scenario records": {
+      "main": [
+        [
+          {
+            "node": "Validate and decide",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate and decide": {
+      "main": [
+        [
+          {
+            "node": "Build audit summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

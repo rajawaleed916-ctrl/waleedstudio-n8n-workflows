@@ -1,0 +1,71 @@
+{
+  "name": "WaleedStudio - Lead intake routing sandbox",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "1d8480d1-1b07-4c64-94cf-69fc6b2ac001",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [\n  {\n    \"id\": \"demo-001\",\n    \"email\": \"alex@example.com\",\n    \"service\": \"automation\",\n    \"message\": \"Please automate weekly reporting.\"\n  },\n  {\n    \"id\": \"demo-001\",\n    \"email\": \"alex@example.com\",\n    \"service\": \"automation\",\n    \"message\": \"Please automate weekly reporting.\"\n  },\n  {\n    \"id\": \"demo-002\",\n    \"email\": \"not-an-email\",\n    \"service\": \"design\",\n    \"message\": \"Logo brief\"\n  },\n  {\n    \"id\": \"demo-003\",\n    \"email\": \"sam@example.com\",\n    \"service\": \"website\",\n    \"message\": \"Please review our website.\"\n  },\n  {\n    \"id\": \"demo-004\",\n    \"email\": \"lee@example.com\",\n    \"service\": \"unknown\",\n    \"message\": \"Can you help?\"\n  },\n  {\n    \"id\": \"\",\n    \"email\": \"jo@example.com\",\n    \"service\": \"design\",\n    \"message\": \"Presentation design\"\n  }\n].map(json => ({json}));"
+      },
+      "id": "1d8480d1-1b07-4c64-94cf-69fc6b2ac002",
+      "name": "Synthetic leads",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Demonstration only. Deduplication is scoped to this batch.\nconst seen = new Set();\nconst owners = {automation:\"automation-review\",website:\"web-review\",design:\"design-review\"};\nreturn $input.all().map((item, index) => {\n const input = item.json;\n const id = typeof input.id === \"string\" ? input.id.trim() : \"\";\n const email = typeof input.email === \"string\" ? input.email.trim().toLowerCase() : \"\";\n const service = typeof input.service === \"string\" ? input.service.trim().toLowerCase() : \"\";\n const valid = id.length > 0 && /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email);\n let status, reason, queue;\n if (!valid) { status=\"review\"; reason=\"missing-id-or-invalid-email\"; queue=\"manual-review\"; }\n else if (seen.has(id)) { status=\"duplicate\"; reason=\"duplicate-id-in-batch\"; queue=\"none\"; }\n else {\n  seen.add(id);\n  if (!Object.hasOwn(owners,service)) { status=\"review\"; reason=\"unknown-service\"; queue=\"manual-review\"; }\n  else { status=\"routed\"; reason=\"known-service\"; queue=owners[service]; }\n }\n return {json:{id,status,reason,queue},pairedItem:{item:index}};\n});"
+      },
+      "id": "1d8480d1-1b07-4c64-94cf-69fc6b2ac003",
+      "name": "Validate and route",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Synthetic leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Synthetic leads": {
+      "main": [
+        [
+          {
+            "node": "Validate and route",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

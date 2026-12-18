@@ -1,0 +1,128 @@
+{
+  "id": "WStudioInvoice01",
+  "name": "WaleedStudio - Invoice extraction and purchase order review",
+  "nodes": [
+    {
+      "parameters": {},
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "34a8d1b0-423c-4c64-94cf-200000000000"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [\n  {\n    \"id\": \"I-201\",\n    \"vendor\": \"ACME\",\n    \"invoice\": \"A-100\",\n    \"po\": \"PO-1\",\n    \"net\": 80000,\n    \"tax\": 15200,\n    \"total\": 95200,\n    \"currency\": \"EUR\",\n    \"confidence\": 0.99,\n    \"bankChanged\": false\n  },\n  {\n    \"id\": \"I-202\",\n    \"vendor\": \"ACME\",\n    \"invoice\": \"A-101\",\n    \"po\": \"PO-2\",\n    \"net\": 170000,\n    \"tax\": 32300,\n    \"total\": 202300,\n    \"currency\": \"EUR\",\n    \"confidence\": 0.96,\n    \"bankChanged\": false\n  },\n  {\n    \"id\": \"I-203\",\n    \"vendor\": \"ACME\",\n    \"invoice\": \"A-100\",\n    \"po\": \"PO-1\",\n    \"net\": 80000,\n    \"tax\": 15200,\n    \"total\": 95200,\n    \"currency\": \"EUR\",\n    \"confidence\": 0.99,\n    \"bankChanged\": false\n  },\n  {\n    \"id\": \"I-204\",\n    \"vendor\": \"ACME\",\n    \"invoice\": \"A-102\",\n    \"po\": \"PO-1\",\n    \"net\": 80000,\n    \"tax\": 15200,\n    \"total\": 98000,\n    \"currency\": \"EUR\",\n    \"confidence\": 0.99,\n    \"bankChanged\": false\n  },\n  {\n    \"id\": \"I-205\",\n    \"vendor\": \"UNKNOWN\",\n    \"invoice\": \"X1\",\n    \"po\": \"PO-1\",\n    \"net\": 80000,\n    \"tax\": 15200,\n    \"total\": 95200,\n    \"currency\": \"EUR\",\n    \"confidence\": 0.96,\n    \"bankChanged\": false\n  },\n  {\n    \"id\": \"I-206\",\n    \"vendor\": \"ACME\",\n    \"invoice\": \"A-103\",\n    \"po\": \"PO-1\",\n    \"net\": 80000,\n    \"tax\": 15200,\n    \"total\": 95200,\n    \"currency\": \"EUR\",\n    \"confidence\": 0.99,\n    \"bankChanged\": true\n  },\n  {\n    \"id\": \"I-207\",\n    \"vendor\": \"ACME\",\n    \"invoice\": \"A-104\",\n    \"po\": \"PO-3\",\n    \"net\": 8000,\n    \"tax\": 1520,\n    \"total\": 9520,\n    \"currency\": \"EUR\",\n    \"confidence\": 0.5,\n    \"bankChanged\": false\n  },\n  {\n    \"id\": \"I-208\",\n    \"vendor\": \"ACME\",\n    \"invoice\": \"A-105\",\n    \"po\": \"PO-3\",\n    \"net\": 10000,\n    \"tax\": 1900,\n    \"total\": 11900,\n    \"currency\": \"EUR\",\n    \"confidence\": 0.99,\n    \"bankChanged\": false\n  },\n  {\n    \"id\": \"I-209\",\n    \"vendor\": \"ACME\",\n    \"invoice\": \"A-106\",\n    \"po\": \"PO-3\",\n    \"net\": 8000,\n    \"tax\": 1520,\n    \"total\": 9520,\n    \"currency\": \"USD\",\n    \"confidence\": 0.99,\n    \"bankChanged\": false\n  },\n  {\n    \"id\": \"I-210\",\n    \"vendor\": \"ACME\",\n    \"invoice\": \"A-107\",\n    \"po\": \"PO-3\",\n    \"net\": 8000,\n    \"tax\": 1520,\n    \"total\": 9520,\n    \"currency\": \"EUR\",\n    \"confidence\": 0.99,\n    \"bankChanged\": false\n  }\n].map(json=>({json}));"
+      },
+      "name": "Synthetic scenario records",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "id": "34a8d1b0-423c-4c64-94cf-200000000001"
+    },
+    {
+      "parameters": {
+        "jsCode": "const seen=new Set();\nconst orders={\"PO-1\":{vendor:\"ACME\",total:95200},\"PO-2\":{vendor:\"ACME\",total:202300},\"PO-3\":{vendor:\"ACME\",total:9520}};\nreturn $input.all().map(({json:x},i)=>{\n let status=\"manual_review\",reason=\"invalid-extraction\",queue=\"finance-review\";\n const vendor=typeof x.vendor===\"string\"?x.vendor.trim().toUpperCase():\"\",invoice=typeof x.invoice===\"string\"?x.invoice.trim().toUpperCase():\"\";\n const validNumber=[x.net,x.tax,x.total].every(v=>Number.isSafeInteger(v)&&v>=0&&v<=10000000000);\n const key=vendor+\"|\"+invoice; const match=Object.hasOwn(orders,x.po)?orders[x.po]:null;\n if(!x.id||!vendor||!invoice||!validNumber||typeof x.bankChanged!==\"boolean\"||typeof x.confidence!==\"number\"||!Number.isFinite(x.confidence)||x.confidence<0||x.confidence>1){}\n else if(seen.has(key)){status=\"duplicate\";reason=\"duplicate-vendor-invoice\";queue=\"none\";}\n else {seen.add(key);\n if(x.bankChanged){reason=\"bank-detail-change\";queue=\"vendor-verification\";}\n else if(x.confidence<0.9){reason=\"low-extraction-confidence\";}\n else if(x.currency!==\"EUR\"){reason=\"currency-mismatch\";}\n else if(x.net+x.tax!==x.total){reason=\"arithmetic-mismatch\";}\n else if(!match||match.vendor!==vendor){reason=\"unmatched-vendor-or-po\";}\n else if(x.total!==match.total){reason=\"purchase-order-mismatch\";}\n else {status=\"approval_ready\";reason=x.total>=150000?\"second-approver-required\":\"matched-po\";queue=x.total>=150000?\"two-person-review\":\"finance-approval\";}\n }\n return {json:{id:x.id,status,reason,queue,totalCents:validNumber?x.total:null,currency:typeof x.currency===\"string\"?x.currency:null,paymentInitiated:false},pairedItem:{item:i}};\n});"
+      },
+      "name": "Validate and decide",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ],
+      "id": "34a8d1b0-423c-4c64-94cf-200000000002"
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows=$input.all().map(x=>x.json);\nconst counts={};for(const r of rows)counts[r.status]=(counts[r.status]||0)+1;\nreturn [{json:{scenarioCount:rows.length,counts,records:rows,mode:\"synthetic-sandbox\",externalActions:0}}];"
+      },
+      "name": "Build audit summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ],
+      "id": "34a8d1b0-423c-4c64-94cf-200000000003"
+    },
+    {
+      "parameters": {
+        "content": "## WaleedStudio — Invoice extraction and purchase order review\nSynthetic records only. Review code before importing. No credentials, real customer data, model API, messages, writes or payments. Model and OCR outputs, where applicable, are fixed fixtures. Run manually and inspect the audit summary.",
+        "width": 430,
+        "height": 210,
+        "color": 5
+      },
+      "name": "Read before executing",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -260
+      ],
+      "id": "34a8d1b0-423c-4c64-94cf-200000000004"
+    },
+    {
+      "parameters": {
+        "content": "## Checks and boundaries\nEach scenario returns a status, reason and queue. A ready status is only a draft or approval request. Deduplication is batch-scoped; production requires persistence, integration-specific tests, authorization, error recovery and human sign-off.",
+        "width": 430,
+        "height": 210,
+        "color": 7
+      },
+      "name": "Review boundaries",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        470,
+        -260
+      ],
+      "id": "34a8d1b0-423c-4c64-94cf-200000000005"
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Synthetic scenario records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Synthetic scenario records": {
+      "main": [
+        [
+          {
+            "node": "Validate and decide",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate and decide": {
+      "main": [
+        [
+          {
+            "node": "Build audit summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

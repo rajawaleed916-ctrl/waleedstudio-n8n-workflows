@@ -1,0 +1,18 @@
+import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+const workflow=JSON.parse(await readFile(new URL("../public/downloads/n8n-lead-routing-sandbox.json",import.meta.url),"utf8"));
+assert.equal(workflow.active,false);
+const fixture=workflow.nodes.find(n=>n.name==="Synthetic leads").parameters.jsCode;
+const router=workflow.nodes.find(n=>n.name==="Validate and route").parameters.jsCode;
+const run=items=>new Function("$input",router)({all:()=>items});
+const output=run(new Function(fixture)());
+const expected=["routed","duplicate","review","routed","review","review"];
+assert.deepEqual(output.map(x=>x.json.status),expected);
+assert.deepEqual(output.map(x=>x.json.queue),["automation-review","none","manual-review","web-review","manual-review","manual-review"]);
+assert.equal(output.length,6);
+assert.ok(output.every(x=>!("email" in x.json)&&!("message" in x.json)));
+assert.equal(run([{json:{id:"x",email:"a@example.com",service:"constructor"}}])[0].json.status,"review");
+assert.equal(run([{json:{id:"x",email:"a@example.com",service:" DESIGN "}}])[0].json.queue,"design-review");
+assert.equal(run([{json:{id:"x",email:"a@example.com",service:"automation"}}])[0].json.status,"routed");
+assert.equal(run([{json:{id:"x",email:"a@example.com",service:"automation"}}])[0].json.status,"routed");
+console.log("PASS six fixtures, exact routing, output minimization, prototype-name rejection, normalized service, batch-only deduplication");
